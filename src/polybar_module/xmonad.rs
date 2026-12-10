@@ -241,7 +241,7 @@ fn abbreviate_layout(layout: &str) -> String {
 impl RenderablePolybarModule for XmonadModule {
     type State = Option<XmonadModuleState>;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         match prev_state {
             Some(Some(_)) => {
                 let (_, events_rx) = self.watcher.as_ref().unwrap();
@@ -255,6 +255,7 @@ impl RenderablePolybarModule for XmonadModule {
             Some(None) => sleep(Duration::from_secs(1)),
             None => {}
         }
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {
@@ -556,7 +557,7 @@ mod tests {
             sleep(Duration::from_millis(200));
             assert!(!waiter.is_finished());
             fs::write(&status_filepath, &json).unwrap();
-            waiter.join().unwrap();
+            waiter.join().unwrap().unwrap();
         });
     }
 }

@@ -23,10 +23,11 @@ const ICON_AUTOLOCK_DISABLED: &str = "󱫕";
 impl RenderablePolybarModule for AutolockModule {
     type State = AutolockModuleState;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         if let Some(_prev_state) = prev_state {
             self.signals.forever().next();
         }
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {

@@ -167,7 +167,7 @@ impl BluetoothModule {
     }
 
     /// Apply a `bluetoothctl` event line to the module state, returning whether the state may have changed
-    fn apply_event_line(&mut self, line: &str) -> bool {
+    fn apply_event_line(&mut self, line: &str) -> anyhow::Result<bool> {
         static POWER_EVENT_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| {
             regex::Regex::new(
                 "\\[CHG\\] Controller ((?:[A-F0-9]{2}:){5}[A-F0-9]{2}) Powered: (yes|no)$",
@@ -199,10 +199,10 @@ impl BluetoothModule {
                         .values_mut()
                         .for_each(|d| d.connected = false);
                 }
-                true
+                Ok(true)
             } else {
                 log::warn!("Power event for unknown controller");
-                false
+                Ok(false)
             }
         } else if let Some(captures) = CONTROLLER_EVENT_REGEX.captures(line) {
             let (event, [action, addr]) = captures.extract();
@@ -212,11 +212,11 @@ impl BluetoothModule {
 
             let current_addr = self.controller.as_ref().map(|c| c.addr);
             if (added && current_addr.is_none()) || (!added && current_addr == Some(addr)) {
-                self.probe().unwrap();
-                true
+                self.probe()?;
+                Ok(true)
             } else {
                 log::warn!("Ignoring event for other controller {addr}");
-                false
+                Ok(false)
             }
         } else if let Some(captures) = CONNECT_EVENT_REGEX.captures(line) {
             let (event, [addr, connected]) = captures.extract();
@@ -230,14 +230,14 @@ impl BluetoothModule {
                 .and_then(|c| c.devices.get_mut(&addr))
             {
                 device.connected = connected;
-                true
+                Ok(true)
             } else {
                 log::warn!("Ignoring event for unknown device {addr}");
-                false
+                Ok(false)
             }
         } else {
             log::debug!("Ignored line: {line:?}");
-            false
+            Ok(false)
         }
     }
 }
@@ -264,26 +264,25 @@ const ICON_BLUETOOTH_DISABLED: &str = "󰂲";
 impl RenderablePolybarModule for BluetoothModule {
     type State = BluetoothModuleState;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         if prev_state.is_some() {
             let mut line = Vec::new();
             let mut state_may_have_changed = false;
             while !state_may_have_changed {
                 // Read new data
                 line.clear();
-                let read_count = self
-                    .bluetoothctl_stdout
-                    .read_until(b'\n', &mut line)
-                    .unwrap();
+                let read_count = self.bluetoothctl_stdout.read_until(b'\n', &mut line)?;
+                anyhow::ensure!(read_count > 0, "The bluetoothctl process exited");
                 let read_buf = &strip_ansi_escapes::strip(&line);
                 let read_str = String::from_utf8_lossy(read_buf);
                 log::trace!("{read_count} bytes read: {read_str:?}");
 
                 // Parse event line
                 state_may_have_changed =
-                    self.apply_event_line(read_str.trim_end_matches(['\r', '\n']));
+                    self.apply_event_line(read_str.trim_end_matches(['\r', '\n']))?;
             }
         }
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {
@@ -465,7 +464,7 @@ esac
             "[NEW] Controller 01:02:03:04:05:06 host [default]"
         )
         .unwrap();
-        module.wait_update(Some(&no_controller_state));
+        module.wait_update(Some(&no_controller_state)).unwrap();
         let state = module.update();
         assert_eq!(
             state,
@@ -485,7 +484,7 @@ esac
             "[DEL] Controller 01:02:03:04:05:06 host [default]"
         )
         .unwrap();
-        module.wait_update(Some(&state));
+        module.wait_update(Some(&state)).unwrap();
         assert_eq!(module.update(), no_controller_state);
     }
 
@@ -523,7 +522,7 @@ esac
         );
         let (state_sender, state_receiver) = mpsc::channel();
         thread::spawn(move || {
-            module.wait_update(Some(&state));
+            module.wait_update(Some(&state)).unwrap();
             state_sender.send(module.update()).unwrap();
         });
         writeln!(child_stdin, ":04:05:06 host [default]").unwrap();
@@ -544,6 +543,49 @@ esac
                     },
                 ],
             }
+        );
+    }
+
+    #[test]
+    fn test_child_exit() {
+        let fake_dir = fake_bluetoothctl_dir();
+        let mut module =
+            BluetoothModule::new_with_bluetoothctl(vec![], fake_dir.path().join("bluetoothctl"))
+                .unwrap();
+        let state = module.update();
+        drop(module.bluetoothctl_child.stdin.take());
+
+        let (res_sender, res_receiver) = mpsc::channel();
+        thread::spawn(move || {
+            res_sender.send(module.wait_update(Some(&state))).unwrap();
+        });
+        let err = res_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(format!("{err:#}"), "The bluetoothctl process exited");
+    }
+
+    #[test]
+    fn test_hotplug_probe_error() {
+        let fake_dir = fake_bluetoothctl_dir();
+        let mut module =
+            BluetoothModule::new_with_bluetoothctl(vec![], fake_dir.path().join("bluetoothctl"))
+                .unwrap();
+        let state = module.update();
+        File::create(fake_dir.path().join("broken_controller")).unwrap();
+        let mut child_stdin = module.bluetoothctl_child.stdin.take().unwrap();
+        writeln!(
+            child_stdin,
+            "[NEW] Controller 01:02:03:04:05:06 host [default]"
+        )
+        .unwrap();
+        drop(child_stdin);
+
+        let err = module.wait_update(Some(&state)).unwrap_err();
+        assert_eq!(
+            format!("{err:#}"),
+            "bluetoothctl show exited with error: No default controller available: process exited unsuccessfully: exit status: 1"
         );
     }
 
@@ -569,7 +611,7 @@ esac
         let mut child_stdin = module.bluetoothctl_child.stdin.take().unwrap();
 
         writeln!(child_stdin, "[CHG] Device 0A:0B:0C:0D:0E:0F Connected: yes").unwrap();
-        module.wait_update(Some(&disconnected_state));
+        module.wait_update(Some(&disconnected_state)).unwrap();
         let connected_state = module.update();
         assert_eq!(
             connected_state,
@@ -588,7 +630,7 @@ esac
             "[CHG] Controller 01:02:03:04:05:06 Powered: no"
         )
         .unwrap();
-        module.wait_update(Some(&connected_state));
+        module.wait_update(Some(&connected_state)).unwrap();
         let unpowered_state = module.update();
         assert_eq!(
             unpowered_state,
@@ -603,7 +645,7 @@ esac
             "[CHG] Controller 01:02:03:04:05:06 Powered: yes"
         )
         .unwrap();
-        module.wait_update(Some(&unpowered_state));
+        module.wait_update(Some(&unpowered_state)).unwrap();
         assert_eq!(module.update(), disconnected_state);
     }
 

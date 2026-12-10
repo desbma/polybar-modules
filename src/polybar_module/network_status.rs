@@ -267,23 +267,21 @@ const ICON_NETWORK_VPN: &str = "󰒃";
 impl RenderablePolybarModule for NetworkStatusModule {
     type State = Option<NetworkStatusModuleState>;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         if prev_state.is_some() {
             // Micro sleep to aggregate several ping events
             sleep(AGGREGATE_DELAY);
 
             let duration = Self::get_ping_period(&self.env).saturating_sub(AGGREGATE_DELAY);
             log::trace!("Waiting for network events");
-            let poll_res = self.poller.poll(&mut self.poller_events, Some(duration));
-            if let Err(e) = &poll_res
-                && e.kind() == ErrorKind::Interrupted
-            {
+            match self.poller.poll(&mut self.poller_events, Some(duration)) {
                 // Ignore error, and do not retry, can occur on return from hibernation
-                return;
+                Err(e) if e.kind() == ErrorKind::Interrupted => return Ok(()),
+                res => res?,
             }
-            poll_res.unwrap();
             log::trace!("Poll returned with events {:?}", self.poller_events);
         }
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {

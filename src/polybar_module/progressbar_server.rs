@@ -135,16 +135,12 @@ const ICON_PROGRESSBAR_SERVER: &str = "";
 impl RenderablePolybarModule for ProgressBarServerModule {
     type State = Option<ProgressBarServerModuleState>;
 
-    fn wait_update(&mut self, _prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, _prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         loop {
-            let poll_res = self.poller.poll(&mut self.poller_events, None);
-            if let Err(e) = &poll_res
-                && e.kind() == ErrorKind::Interrupted
-            {
-                continue;
+            match self.poller.poll(&mut self.poller_events, None) {
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                res => return Ok(res?),
             }
-            poll_res.unwrap();
-            break;
         }
     }
 

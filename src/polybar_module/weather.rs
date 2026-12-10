@@ -123,7 +123,7 @@ impl WeatherModule {
 impl RenderablePolybarModule for WeatherModule {
     type State = Option<WeatherModuleState>;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         if let Some(prev_state) = prev_state {
             let sleep_duration = match prev_state {
                 // Nominal
@@ -139,6 +139,7 @@ impl RenderablePolybarModule for WeatherModule {
             wait_network_ready().unwrap();
         }
         self.env.wait_network_mode(&NetworkMode::Unrestricted);
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {

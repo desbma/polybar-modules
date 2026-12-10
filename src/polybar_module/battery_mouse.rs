@@ -35,10 +35,11 @@ const ICON_MOUSE: &str = "󰍽";
 impl RenderablePolybarModule for BatteryMouseModule {
     type State = BatteryMouseModuleState;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         if prev_state.is_some() {
             sleep(Duration::from_secs(5));
         }
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {

@@ -253,7 +253,7 @@ const ICON_MICROPHONE: &str = "󰍮";
 impl RenderablePolybarModule for PulseAudioModule {
     type State = Option<PulseAudioModuleState>;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         if prev_state.is_some() {
             let mut buffer = vec![0; 65536];
             loop {
@@ -285,6 +285,7 @@ impl RenderablePolybarModule for PulseAudioModule {
                 }
             }
         }
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {

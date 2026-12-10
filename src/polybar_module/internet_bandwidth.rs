@@ -26,7 +26,7 @@ const ICON_NETWORK_LOW_BANDWIDTH: &str = "󰅛";
 impl RenderablePolybarModule for InternetBandwidthModule {
     type State = InternetBandwidthModuleState;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         if let Some(prev_state) = prev_state {
             let to_wait = match prev_state.mode {
                 NetworkMode::Unrestricted => NetworkMode::LowBandwith,
@@ -34,6 +34,7 @@ impl RenderablePolybarModule for InternetBandwidthModule {
             };
             self.env.wait_network_mode(&to_wait);
         }
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {

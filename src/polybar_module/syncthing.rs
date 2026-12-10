@@ -189,7 +189,7 @@ const ICON_SYNCTHING_DOWNLOADING: &str = "";
 impl RenderablePolybarModule for SyncthingModule {
     type State = Option<SyncthingModuleState>;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         if prev_state.is_some() {
             if let Ok(events) = self.syncthing_events(&[
                 "DeviceConnected",
@@ -214,6 +214,7 @@ impl RenderablePolybarModule for SyncthingModule {
                 sleep(Duration::from_secs(10));
             }
         }
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {

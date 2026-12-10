@@ -86,7 +86,7 @@ const ICON_TODOTXT_HIDDEN: &str = "󰜺";
 impl RenderablePolybarModule for TodoTxtModule {
     type State = Option<TodoTxtModuleState>;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         const MAX_WAIT: Duration = Duration::from_hours(1);
         /// Longest a single receive may block, bounding how late a return from suspend is noticed
         const RESUME_CHECK_INTERVAL: Duration = Duration::from_mins(1);
@@ -126,6 +126,7 @@ impl RenderablePolybarModule for TodoTxtModule {
                 None => sleep(Duration::from_secs(1)),
             }
         }
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {

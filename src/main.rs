@@ -35,37 +35,37 @@ fn main() -> anyhow::Result<()> {
     // Parse config file
     let cfg = config::parse_config_file();
 
-    // Init stuff
-    let module: polybar_module::PolybarModule = match cl_opts.module {
-        PolybarModuleName::arch_updates => polybar_module::PolybarModule::ArchUpdates(
-            polybar_module::arch_updates::ArchUpdatesModule::new(),
-        ),
-        PolybarModuleName::autolock => polybar_module::PolybarModule::Autolock(
+    // Init stuff and run update/render loop
+    match cl_opts.module {
+        PolybarModuleName::arch_updates => {
+            render_loop(polybar_module::arch_updates::ArchUpdatesModule::new())
+        }
+        PolybarModuleName::autolock => render_loop(
             polybar_module::autolock::AutolockModule::new()
                 .context("Failed to initialize autolock module")?,
         ),
-        PolybarModuleName::battery_mouse => polybar_module::PolybarModule::BatteryMouse(
-            polybar_module::battery_mouse::BatteryMouseModule::new(),
-        ),
+        PolybarModuleName::battery_mouse => {
+            render_loop(polybar_module::battery_mouse::BatteryMouseModule::new())
+        }
         PolybarModuleName::bluetooth {
             device_whitelist_addrs,
-        } => polybar_module::PolybarModule::Bluetooth(
+        } => render_loop(
             polybar_module::bluetooth::BluetoothModule::new(device_whitelist_addrs)
                 .context("Failed to initialize bluetooth module")?,
         ),
-        PolybarModuleName::cpu_freq => polybar_module::PolybarModule::CpuFreq(
+        PolybarModuleName::cpu_freq => render_loop(
             polybar_module::cpu_freq::CpuFreqModule::new()
                 .context("Failed to initialize CPU frequency module")?,
         ),
-        PolybarModuleName::cpu_top { max_len } => polybar_module::PolybarModule::CpuTop(
+        PolybarModuleName::cpu_top { max_len } => render_loop(
             polybar_module::cpu_top::CpuTopModule::new(max_len)
                 .context("Failed to initialize CPU top module")?,
         ),
-        PolybarModuleName::debian_updates => polybar_module::PolybarModule::DebianUpdates(
+        PolybarModuleName::debian_updates => render_loop(
             polybar_module::debian_updates::DebianUpdatesModule::new()
                 .context("Failed to initialize Debian updates module")?,
         ),
-        PolybarModuleName::gpu_nvidia => polybar_module::PolybarModule::GpuNvidia(
+        PolybarModuleName::gpu_nvidia => render_loop(
             polybar_module::gpu_nvidia::GpuNvidiaModule::new()
                 .context("Failed to initialize Nvidia GPU module")?,
         ),
@@ -74,42 +74,40 @@ fn main() -> anyhow::Result<()> {
                 .module
                 .and_then(|m| m.home_power)
                 .context("Missing 'module.home_power' config section")?;
-            polybar_module::PolybarModule::HomePower(
-                polybar_module::home_power::HomePowerModule::new(&home_power_cfg),
-            )
+            render_loop(polybar_module::home_power::HomePowerModule::new(
+                &home_power_cfg,
+            ))
         }
-        PolybarModuleName::inference_usage => polybar_module::PolybarModule::InferenceUsage(
-            polybar_module::inference_usage::InferenceUsageModule::new(),
-        ),
-        PolybarModuleName::internet_bandwidth => polybar_module::PolybarModule::InternetBandwidth(
-            polybar_module::internet_bandwidth::InternetBandwidthModule::new(),
-        ),
-        PolybarModuleName::market => {
-            polybar_module::PolybarModule::Market(polybar_module::market::MarketModule::new())
+        PolybarModuleName::inference_usage => {
+            render_loop(polybar_module::inference_usage::InferenceUsageModule::new())
         }
+        PolybarModuleName::internet_bandwidth => {
+            render_loop(polybar_module::internet_bandwidth::InternetBandwidthModule::new())
+        }
+        PolybarModuleName::market => render_loop(polybar_module::market::MarketModule::new()),
         PolybarModuleName::network_status => {
             let network_status_cfg = cfg?
                 .module
                 .and_then(|m| m.network_status)
                 .context("Missing 'module.network_status' config section")?;
-            polybar_module::PolybarModule::NetworkStatus(
+            render_loop(
                 polybar_module::network_status::NetworkStatusModule::new(network_status_cfg)
                     .context("Failed to initialize network status module")?,
             )
         }
-        PolybarModuleName::notifications => polybar_module::PolybarModule::Notifications(
+        PolybarModuleName::notifications => render_loop(
             polybar_module::notifications::NotificationsModule::new()
                 .context("Failed to initialize notifications module")?,
         ),
-        PolybarModuleName::player { max_len } => polybar_module::PolybarModule::Player(
+        PolybarModuleName::player { max_len } => render_loop(
             polybar_module::player::PlayerModule::new(max_len)
                 .context("Failed to initialize player module")?,
         ),
-        PolybarModuleName::progressbar_server => polybar_module::PolybarModule::ProgressBarServer(
+        PolybarModuleName::progressbar_server => render_loop(
             polybar_module::progressbar_server::ProgressBarServerModule::new()
                 .context("Failed to initialize progress bar server module")?,
         ),
-        PolybarModuleName::pulseaudio => polybar_module::PolybarModule::PulseAudio(
+        PolybarModuleName::pulseaudio => render_loop(
             polybar_module::pulseaudio::PulseAudioModule::new()
                 .context("Failed to initialize Pulseaudio module")?,
         ),
@@ -118,12 +116,12 @@ fn main() -> anyhow::Result<()> {
             let st_config_filepath = xdg_dirs
                 .find_config_file("config.xml")
                 .context("Unable fo find Synthing config file")?;
-            polybar_module::PolybarModule::Syncthing(
+            render_loop(
                 polybar_module::syncthing::SyncthingModule::new(&st_config_filepath)
                     .context("Failed to initialize Syncthing module")?,
             )
         }
-        PolybarModuleName::todotxt { max_len } => polybar_module::PolybarModule::TodoTxt(
+        PolybarModuleName::todotxt { max_len } => render_loop(
             polybar_module::todotxt::TodoTxtModule::new(max_len)
                 .context("Failed to initialize Todo.txt module")?,
         ),
@@ -132,56 +130,29 @@ fn main() -> anyhow::Result<()> {
                 .module
                 .and_then(|m| m.weather)
                 .context("Missing 'module.weather' config section")?;
-            polybar_module::PolybarModule::Weather(polybar_module::weather::WeatherModule::new(
-                &weather_cfg,
-            ))
+            render_loop(polybar_module::weather::WeatherModule::new(&weather_cfg))
         }
         PolybarModuleName::xmonad { monitor } => {
             let xmonad_cfg = cfg?
                 .module
                 .and_then(|m| m.xmonad)
                 .context("Missing 'module.xmonad' config section")?;
-            polybar_module::PolybarModule::Xmonad(
+            render_loop(
                 polybar_module::xmonad::XmonadModule::new(monitor, xmonad_cfg)
                     .context("Failed to initialize Xmonad module")?,
             )
         }
-    };
-
-    // Update/render loop, dynamic dispatch sadness, sadly https://crates.io/crates/enum_dispatch does not work here
-    match module {
-        polybar_module::PolybarModule::ArchUpdates(module) => render_loop(module),
-        polybar_module::PolybarModule::Autolock(module) => render_loop(module),
-        polybar_module::PolybarModule::BatteryMouse(module) => render_loop(module),
-        polybar_module::PolybarModule::Bluetooth(module) => render_loop(module),
-        polybar_module::PolybarModule::CpuFreq(module) => render_loop(module),
-        polybar_module::PolybarModule::CpuTop(module) => render_loop(module),
-        polybar_module::PolybarModule::DebianUpdates(module) => render_loop(module),
-        polybar_module::PolybarModule::GpuNvidia(module) => render_loop(module),
-        polybar_module::PolybarModule::HomePower(module) => render_loop(module),
-        polybar_module::PolybarModule::InferenceUsage(module) => render_loop(module),
-        polybar_module::PolybarModule::InternetBandwidth(module) => render_loop(module),
-        polybar_module::PolybarModule::Market(module) => render_loop(module),
-        polybar_module::PolybarModule::NetworkStatus(module) => render_loop(module),
-        polybar_module::PolybarModule::Notifications(module) => render_loop(module),
-        polybar_module::PolybarModule::Player(module) => render_loop(module),
-        polybar_module::PolybarModule::ProgressBarServer(module) => render_loop(module),
-        polybar_module::PolybarModule::PulseAudio(module) => render_loop(module),
-        polybar_module::PolybarModule::Syncthing(module) => render_loop(module),
-        polybar_module::PolybarModule::TodoTxt(module) => render_loop(module),
-        polybar_module::PolybarModule::Weather(module) => render_loop(module),
-        polybar_module::PolybarModule::Xmonad(module) => render_loop(module),
     }
 }
 
-fn render_loop<T>(mut module: T) -> !
+fn render_loop<T>(mut module: T) -> anyhow::Result<()>
 where
     T: polybar_module::RenderablePolybarModule,
 {
     let mut prev_state: Option<T::State> = None;
     loop {
         // Update
-        module.wait_update(prev_state.as_ref());
+        module.wait_update(prev_state.as_ref())?;
         let state = module.update();
         log::debug!("{state:?}");
 
@@ -198,5 +169,36 @@ where
         let output = module.render(&state);
         println!("{output}");
         prev_state = Some(state);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct FailingModule;
+
+    impl polybar_module::RenderablePolybarModule for FailingModule {
+        type State = ();
+
+        fn wait_update(&mut self, _prev_state: Option<&Self::State>) -> anyhow::Result<()> {
+            anyhow::bail!("Wait failed")
+        }
+
+        fn update(&mut self) -> Self::State {
+            unreachable!()
+        }
+
+        fn render(&self, _state: &Self::State) -> String {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn test_render_loop_wait_error() {
+        assert_eq!(
+            render_loop(FailingModule).unwrap_err().to_string(),
+            "Wait failed"
+        );
     }
 }

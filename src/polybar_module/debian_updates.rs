@@ -114,7 +114,7 @@ impl DebianUpdatesModule {
 impl RenderablePolybarModule for DebianUpdatesModule {
     type State = Option<DebianUpdatesModuleState>;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         if let Some(prev_state) = prev_state {
             let sleep_duration = match prev_state {
                 // Nominal
@@ -130,6 +130,7 @@ impl RenderablePolybarModule for DebianUpdatesModule {
             wait_network_ready().unwrap();
         }
         self.env.wait_network_mode(&NetworkMode::Unrestricted);
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {

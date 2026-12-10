@@ -1,5 +1,5 @@
 use std::{
-    io::{BufRead as _, BufReader, ErrorKind},
+    io::{BufRead as _, BufReader},
     os::fd::AsRawFd as _,
     process::{Child, ChildStdout, Command, Stdio},
     thread::sleep,
@@ -8,7 +8,7 @@ use std::{
 
 use crate::{
     markup,
-    polybar_module::RenderablePolybarModule,
+    polybar_module::{RenderablePolybarModule, wait_readable},
     theme::{self, ICON_WARNING},
 };
 
@@ -130,27 +130,13 @@ const ICON_GPU: &str = "󰍹";
 impl RenderablePolybarModule for GpuNvidiaModule {
     type State = Option<GpuNvidiaModuleState>;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         if prev_state.is_none() {
             sleep(Duration::from_secs(1));
         } else {
-            let mut poller_events = mio::Events::with_capacity(1);
-            log::trace!("Waiting for stdout data");
-            loop {
-                let poll_res = self.poller.poll(&mut poller_events, None);
-                if let Err(e) = &poll_res
-                    && e.kind() == ErrorKind::Interrupted
-                {
-                    // Ignore error, can occur on return from hibernation
-                    continue;
-                }
-                poll_res.unwrap();
-                log::trace!("Poll returned with events {poller_events:?}");
-                if poller_events.iter().any(mio::event::Event::is_readable) {
-                    break;
-                }
-            }
+            wait_readable(&mut self.poller)?;
         }
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {

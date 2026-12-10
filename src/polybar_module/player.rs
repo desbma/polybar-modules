@@ -1,10 +1,14 @@
 use std::{
-    io::{BufRead as _, BufReader, ErrorKind},
+    io::{BufRead as _, BufReader},
     os::fd::AsRawFd as _,
     process::{Child, Command, Stdio},
 };
 
-use crate::{markup, polybar_module::RenderablePolybarModule, theme};
+use crate::{
+    markup,
+    polybar_module::{RenderablePolybarModule, wait_readable},
+    theme,
+};
 
 pub(crate) struct PlayerModule {
     playerctl: Child,
@@ -66,23 +70,8 @@ const ICON_PLAYER_STOPPED: &str = "";
 impl RenderablePolybarModule for PlayerModule {
     type State = Option<PlayerModuleState>;
 
-    fn wait_update(&mut self, _prev_state: Option<&Self::State>) {
-        let mut poller_events = mio::Events::with_capacity(1);
-        log::trace!("Waiting for stdout data");
-        loop {
-            let poll_res = self.poller.poll(&mut poller_events, None);
-            if let Err(e) = &poll_res
-                && e.kind() == ErrorKind::Interrupted
-            {
-                // Ignore error, can occur on return from hibernation
-                continue;
-            }
-            poll_res.unwrap();
-            log::trace!("Poll returned with events {poller_events:?}");
-            if poller_events.iter().any(mio::event::Event::is_readable) {
-                break;
-            }
-        }
+    fn wait_update(&mut self, _prev_state: Option<&Self::State>) -> anyhow::Result<()> {
+        wait_readable(&mut self.poller)
     }
 
     fn update(&mut self) -> Self::State {

@@ -445,7 +445,7 @@ const ICON_POWER_FLOW_RIGHT: &str = "";
 impl RenderablePolybarModule for HomePowerModule {
     type State = Option<HomePowerModuleState>;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>) {
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()> {
         if let Some(prev_state) = prev_state {
             let sleep_duration = if prev_state.is_some() {
                 self.env.network_error_backoff = NETWORK_ERROR_BACKOFF.build();
@@ -456,6 +456,7 @@ impl RenderablePolybarModule for HomePowerModule {
             sleep_suspend_aware(sleep_duration);
         }
         self.env.wait_network_mode(&NetworkMode::Unrestricted);
+        Ok(())
     }
 
     fn update(&mut self) -> Self::State {

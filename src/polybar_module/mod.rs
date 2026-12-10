@@ -1,6 +1,7 @@
 use std::{
     fmt::Debug,
     fs,
+    io::ErrorKind,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::mpsc::{Receiver, channel},
@@ -39,31 +40,6 @@ pub(crate) mod todotxt;
 pub(crate) mod weather;
 pub(crate) mod xmonad;
 
-#[expect(clippy::large_enum_variant)]
-pub(crate) enum PolybarModule {
-    ArchUpdates(arch_updates::ArchUpdatesModule),
-    Autolock(autolock::AutolockModule),
-    BatteryMouse(battery_mouse::BatteryMouseModule),
-    Bluetooth(bluetooth::BluetoothModule),
-    CpuFreq(cpu_freq::CpuFreqModule),
-    CpuTop(cpu_top::CpuTopModule),
-    DebianUpdates(debian_updates::DebianUpdatesModule),
-    GpuNvidia(gpu_nvidia::GpuNvidiaModule),
-    HomePower(home_power::HomePowerModule),
-    InferenceUsage(inference_usage::InferenceUsageModule),
-    InternetBandwidth(internet_bandwidth::InternetBandwidthModule),
-    Market(market::MarketModule),
-    NetworkStatus(network_status::NetworkStatusModule),
-    Notifications(notifications::NotificationsModule),
-    Player(player::PlayerModule),
-    ProgressBarServer(progressbar_server::ProgressBarServerModule),
-    PulseAudio(pulseaudio::PulseAudioModule),
-    Syncthing(syncthing::SyncthingModule),
-    TodoTxt(todotxt::TodoTxtModule),
-    Weather(weather::WeatherModule),
-    Xmonad(xmonad::XmonadModule),
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum NetworkMode {
     Unrestricted,
@@ -98,10 +74,27 @@ pub(crate) fn watch_paths(paths: &[&Path]) -> notify::Result<FilesystemWatcher> 
     Ok((watcher, events_rx))
 }
 
+/// Block until `poller` reports a readable event
+pub(crate) fn wait_readable(poller: &mut mio::Poll) -> anyhow::Result<()> {
+    let mut events = mio::Events::with_capacity(1);
+    log::trace!("Waiting for readable event");
+    loop {
+        match poller.poll(&mut events, None) {
+            // Ignore error, can occur on return from hibernation
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            res => res?,
+        }
+        log::trace!("Poll returned with events {events:?}");
+        if events.iter().any(mio::event::Event::is_readable) {
+            return Ok(());
+        }
+    }
+}
+
 pub(crate) trait RenderablePolybarModule {
     type State: Debug + PartialEq;
 
-    fn wait_update(&mut self, prev_state: Option<&Self::State>);
+    fn wait_update(&mut self, prev_state: Option<&Self::State>) -> anyhow::Result<()>;
 
     fn update(&mut self) -> Self::State;
 
