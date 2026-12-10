@@ -50,7 +50,7 @@ fn main() -> anyhow::Result<()> {
         PolybarModuleName::bluetooth {
             device_whitelist_addrs,
         } => polybar_module::PolybarModule::Bluetooth(
-            polybar_module::bluetooth::BluetoothModule::new(&device_whitelist_addrs)
+            polybar_module::bluetooth::BluetoothModule::new(device_whitelist_addrs)
                 .context("Failed to initialize bluetooth module")?,
         ),
         PolybarModuleName::cpu_freq => polybar_module::PolybarModule::CpuFreq(
