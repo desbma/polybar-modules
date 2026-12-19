@@ -521,20 +521,22 @@ impl InferenceUsageModule {
         }
     }
 
-    /// Return the `<prefix>.json` file of the default account, followed by the `<prefix>-*.json`
-    /// files of the extra ones
-    ///
-    /// The default path is listed whether it exists or not.
+    /// Return the `<prefix>.json` path of the default account, even if absent, followed by the
+    /// non-symlink `<prefix>-*.json` paths of the extra ones
     fn account_paths(home: &str, prefix: &str) -> Vec<PathBuf> {
         let mut paths = vec![PathBuf::from(format!("{home}/{prefix}.json"))];
         // Escape the home directory, it would otherwise be a glob pattern of its own
         let extra_pattern = format!("{}/{prefix}-*.json", glob::Pattern::escape(home));
         match glob::glob(&extra_pattern) {
-            Ok(entries) => paths.extend(entries.filter_map(|entry| {
-                entry
-                    .inspect_err(|error| log::error!("Failed to list credentials: {error}"))
-                    .ok()
-            })),
+            Ok(entries) => paths.extend(
+                entries
+                    .filter_map(|entry| {
+                        entry
+                            .inspect_err(|error| log::error!("Failed to list credentials: {error}"))
+                            .ok()
+                    })
+                    .filter(|path| !path.is_symlink()),
+            ),
             Err(error) => log::error!("Invalid credentials pattern {extra_pattern:?}: {error}"),
         }
         paths
@@ -1607,10 +1609,13 @@ mod tests {
             ".credentials-perso.json",
             ".credentials-work.json.bak",
             "auth-work.json",
+            "extra.json",
         ] {
             fs::write(dir.path().join(name), "").unwrap();
         }
-        // Default first and only once, extra accounts sorted after it, unrelated files left out
+        symlink(&default, dir.path().join(".credentials-alias.json")).unwrap();
+        symlink("extra.json", dir.path().join(".credentials-other.json")).unwrap();
+        // Default first and only once, followed by sorted non-symlink extra account paths
         assert_eq!(
             InferenceUsageModule::account_paths(home, ".credentials"),
             vec![
