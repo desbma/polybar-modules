@@ -7,7 +7,7 @@ pkgdesc='Custom modules for Polybar'
 arch=('x86_64')
 url="https://github.com/desbma/${pkgname}"
 license=('GPL')
-depends=('gcc-libs' 'openssl')
+depends=('libgcc' 'openssl')
 optdepends=('arch-audit: for Arch updates module'
             'bluez-utils: for Bluetooth module'
             'libpulse: for PulseAudio module'
