@@ -246,7 +246,7 @@ impl RenderablePolybarModule for SyncthingModule {
             ))
             .action(
                 markup::PolybarActionType::ClickLeft,
-                "firefox --new-tab 'http://127.0.0.1:8384/'",
+                "systemd-run --user firefox --new-tab 'http://127.0.0.1:8384/'",
             )
             .into_string(),
             None => markup::Markup::new(ICON_WARNING)
@@ -279,7 +279,7 @@ mod tests {
         });
         assert_eq!(
             module.render(&state),
-            "%{A1:firefox --new-tab 'http\\://127.0.0.1\\:8384/':}%{F#f1e9d2}󱋖%{F-}  1  2/5 4 3%{A}"
+            "%{A1:systemd-run --user firefox --new-tab 'http\\://127.0.0.1\\:8384/':}%{F#f1e9d2}󱋖%{F-}  1  2/5 4 3%{A}"
         );
 
         let state = None;

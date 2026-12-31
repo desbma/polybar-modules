@@ -986,7 +986,7 @@ impl InferenceUsageModule {
         markup::Markup::new(format!("{label} {usage}"))
             .action(
                 markup::PolybarActionType::ClickLeft,
-                format!("firefox --new-tab '{url}'"),
+                format!("systemd-run --user firefox --new-tab '{url}'"),
             )
             .into_string()
     }
@@ -1765,7 +1765,7 @@ mod tests {
             let default = markup::Markup::new(format!("{label} {default}"))
                 .action(
                     markup::PolybarActionType::ClickLeft,
-                    format!("firefox --new-tab '{url}'"),
+                    format!("systemd-run --user firefox --new-tab '{url}'"),
                 )
                 .into_string();
             iter::once(default.as_str())
